@@ -141,33 +141,39 @@ class LogView:
 		view.erase_regions("bookmarks")
 
 class EventListener(LogView, sublime_plugin.EventListener):
-	# Called when a file is finished loading.
+	def watch_syntax(self, view):
+		settings = view.settings()
+		key = "logview.syntax"
+		syntax = "Packages/LogView/logview.tmLanguage"
+		active = False
+
+		def update():
+			nonlocal active
+			is_log = settings.get("syntax") == syntax
+			if active == is_log:
+				return
+			active = is_log
+			if active:
+				self.prepareView(view)
+			else:
+				self.unprepareView(view)
+
+		# Syntax may change without a set_file_type command in Sublime Text 4.
+		settings.clear_on_change(key)
+		settings.add_on_change(key, update)
+		update()
+
 	def on_load(self, view):
-		if (view.settings().get('syntax') == "Packages/LogView/logview.tmLanguage"):
-			self.prepareView(view)
+		self.watch_syntax(view)
 
-	# Called if a new view is created from an existing one. We've to check again if this view contains a logfile.
+	def on_new(self, view):
+		self.watch_syntax(view)
+
 	def on_clone(self, view):
-		if (view.settings().get('syntax') == "Packages/LogView/logview.tmLanguage"):
-			self.prepareView(view)
+		self.watch_syntax(view)
 
-	# Called if a text command is executed on the buffer
-	def on_text_command(self, view, command_name, args):
-		if (command_name == "set_file_type"):
-			currentSyntax = view.settings().get('syntax')
-			newSyntax = args["syntax"]
-
-			if (newSyntax != currentSyntax):
-				if (newSyntax == "Packages/LogView/logview.tmLanguage"):
-					# If the new syntax is logview then prepare the view.
-					self.prepareView(view)
-				else:
-					# If the old syntax was logview then remove our preparations
-					if (view.settings().get('syntax') == "Packages/LogView/logview.tmLanguage"):
-						self.unprepareView(view)
-
-		# Always run the command as is
-		return None
+	def on_close(self, view):
+		view.settings().clear_on_change("logview.syntax")
 
 class LogViewRescan(LogView, sublime_plugin.TextCommand):
 	def run(self, edit):
